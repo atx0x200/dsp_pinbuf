@@ -69,6 +69,7 @@
 #include <linux/fs.h>
 #include <linux/mm.h>
 
+
 static unsigned int cb = 12;
 module_param(cb, uint, 0444);
 MODULE_PARM_DESC(cb, "cDSP FastRPC context bank (compute-cb@N reg value)");
@@ -365,7 +366,12 @@ static int __init pinbuf_init(void)
 	 * compute-cb driver to this device, and its probe expects a FastRPC
 	 * parent.
 	 */
+#ifdef HAVE_DEVICE_SET_DRIVER_OVERRIDE
 	err = device_set_driver_override(&cb_pdev->dev, DRV_NAME);
+#else
+	err = driver_set_override(&cb_pdev->dev, &cb_pdev->driver_override,
+				  DRV_NAME, strlen(DRV_NAME));
+#endif
 	if (err)
 		goto put_pdev;
 
