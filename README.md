@@ -57,6 +57,9 @@ Nothing in remoteproc or FastRPC holds a reference to this device or domain,
 so stopping, starting or swapping cDSP firmware leaves the buffer and its
 mapping in place.
 
+[KERNEL-API.md](KERNEL-API.md) walks through every kernel interface the
+module uses, grouped by what it does, with prototypes.
+
 ## Build
 
 Build it against the running kernel's headers:
@@ -114,6 +117,50 @@ $ cat /sys/class/misc/dsp_pinbuf/mappings
 
 The addresses can change from one boot or load to the next. Read `dsp_addr`
 each time instead of hard-coding it.
+
+## Choosing a context bank
+
+The default, `cb=12`, is partly forced and partly a choice.
+
+**Constraints:**
+
+- The bank must have a `compute-cb@N` node under the `cdsp` FastRPC node,
+  because the node's `iommus` property is what tells the SMMU which stream to
+  translate. On QCS8300 those are banks 1–9, 11 and 12.
+- The bank number travels in bits 32 and up of the DSP's address
+  (`dsp_addr = (cb << 32) | iova`), so the module accepts only 0–15.
+
+On QCS8300 the device tree gives each bank's stream ID as `0x19c0 | N`, so
+the top nibble of the DSP's address appears to become the low nibble of the
+SMMU stream ID. That's inferred from the DT pattern, and it's consistent with
+firmware working through bank 12 at `0xc…` addresses.
+
+**What sets bank 12 apart.** Each `iommus` entry is
+`<smmu stream-id mask>`, where the mask lists stream-ID bits the SMMU ignores
+when matching. From the live device tree on QCS8300 (`/sys/firmware/devicetree`):
+
+| Banks | `iommus` | Streams matched |
+|---|---|---|
+| 1–4 | `<0x19cN 0x440>, <0x196N 0x400>` | up to 6 per bank, in two ID families |
+| 5–9, 11 | `<0x19cN 0x400>` | 2: `0x19cN` and `0x15cN` |
+| 12 | `<0x19cc 0x000>` | exactly 1: `0x19cc` |
+
+Bank 12 is the only one with a zero mask. Only accesses carrying exactly
+`0x19cc` reach a buffer mapped there: it's the most isolated bank. The flip
+side: if firmware issues accesses with one of the masked bits set, bank 12
+won't translate them. What those bits identify on the cDSP (other engines or
+paths into memory) is unverified.
+
+**What's a matter of taste:** banks 5–9 and 11 are described identically, and
+any of them works the same way apart from the wider match. Avoid banks 1–4:
+they have the most aliases, and the upstream FastRPC driver hands out the
+first free bank, in probe order, so it uses them first.
+
+To check another board, read the nodes from the live device tree:
+
+```sh
+sudo dtc -I dtb -O dts /sys/firmware/fdt 2>/dev/null | less   # search for compute-cb
+```
 
 ## Workflow with custom firmware
 

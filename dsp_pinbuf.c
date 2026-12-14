@@ -28,8 +28,9 @@
  * contig=1 uses dma_alloc_pages() instead: one physically contiguous block
  * (CMA or a high-order page), still mapped through the same context bank.
  * Its CPU mapping is the normal cached kernel mapping, so on a context bank
- * that is not IO-coherent (coherent=0, banks 1-4) the CPU must use
- * dma_sync_single_for_{device,cpu} around DSP accesses.
+ * that is not IO-coherent (no "dma-coherent" in its DT node; sysfs shows
+ * coherent=0) the CPU must use dma_sync_single_for_{device,cpu} around DSP
+ * accesses. On QCS8300 every cDSP bank is marked dma-coherent.
  *
  *   insmod dsp_pinbuf.ko [cb=12] [size=0x100000] [contig=1]
  *   cat /sys/class/misc/dsp_pinbuf/dsp_addr    # for the DSP's TLB
